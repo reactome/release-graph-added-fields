@@ -1,0 +1,12 @@
+.git
+.github
+.idea
+
+.dockerignore
+.gitignore
+Dockerfile
+Jenkinsfile
+README.md
+
+target
+logs

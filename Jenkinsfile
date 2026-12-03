@@ -12,6 +12,12 @@ def utils = new Utilities()
 pipeline {
 	agent any
 
+	environment {
+		ECR_URL = 'public.ecr.aws/reactome/release-graph-added-fields'
+		CONT_NAME = 'release_graph_added_fields_container'
+		CONT_ROOT = '/opt/release-graph-added-fields'
+	}
+
 	stages {
 		// This stage checks that an upstream project, BioModels, was run successfully for its last build.
 		stage('Check BioModels build succeeded'){
@@ -29,12 +35,16 @@ pipeline {
 				}
 			}
 		}
-		// This stage builds the jar file using maven. The tests start an embedded Neo4j, so they are skipped here.
-		stage('Setup: Build jar file'){
+		// This stage pulls the latest image, built and pushed to ECR by the repository's GitHub Actions workflow,
+		// and removes any container left over from an earlier run.
+		stage('Setup: Pull and clean docker environment'){
 			steps{
-				script{
-					sh "mvn clean package -DskipTests"
-				}
+				sh "docker pull ${ECR_URL}:latest"
+				sh """
+					if docker ps -a --format '{{.Names}}' | grep -Eq '${CONT_NAME}'; then
+						docker rm -f ${CONT_NAME}
+					fi
+				"""
 			}
 		}
 		// This stage sets every added field on the release graph database. Each field is worked out again from the data
@@ -42,11 +52,21 @@ pipeline {
 		stage('Main: Set added fields'){
 			steps{
 				script{
+					sh "mkdir -p logs"
+					sh "rm -rf logs/*"
 					utils.waitForGraphDatabase()
 					withCredentials([usernamePassword(credentialsId: 'neo4jUsernamePassword', passwordVariable: 'pass', usernameVariable: 'user')]){
-						// The program reads its connection from the environment. The command is single-quoted so the
-						// credentials are taken from the environment rather than interpolated by Groovy.
-						sh 'NEO4J_USER="$user" NEO4J_PASSWORD="$pass" java -jar target/release-graph-added-fields-jar-with-dependencies.jar'
+						// The program reads its connection from the environment and writes its log to logs/, which is mounted
+						// from the workspace so the log can be archived. --net=host lets it reach Neo4j on localhost, and running
+						// as the Jenkins user keeps the log file deletable. The command is single-quoted so the credentials are
+						// taken from the environment rather than interpolated by Groovy.
+						sh '''\
+							docker run --net=host --user "$(id -u):$(id -g)" \
+								-e NEO4J_USER="$user" -e NEO4J_PASSWORD="$pass" \
+								-v "$(pwd)/logs:$CONT_ROOT/logs" \
+								--name "$CONT_NAME" "$ECR_URL:latest" \
+								java -jar target/release-graph-added-fields-jar-with-dependencies.jar
+						'''
 					}
 					// Restart tomcat so that the services on the release server read the updated graph database.
 					sh "sudo service tomcat stop"
