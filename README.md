@@ -59,4 +59,7 @@ NEO4J_URI=bolt://localhost:7687 NEO4J_USER=neo4j NEO4J_PASSWORD=... NEO4J_DATABA
 With no arguments every field is set; otherwise only those named, e.g. `speciesName isInferred`. Nodes are updated in
 batches of `BATCH_SIZE` dbIds (default 50000), one transaction each.
 
+Output goes to the console and to `logs/GraphAddedFields-<timestamp>.log` in the directory it is run from; the Jenkins
+job archives that log to S3.
+
 The tests run each statement against an in-process Neo4j (neo4j-harness): `mvn test`.

@@ -1,8 +1,12 @@
 package org.reactome.release.addedfields;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.neo4j.driver.AuthTokens;
+import org.neo4j.driver.Config;
 import org.neo4j.driver.Driver;
 import org.neo4j.driver.GraphDatabase;
+import org.neo4j.driver.Logging;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -13,19 +17,39 @@ import java.util.List;
  * graph.db) and BATCH_SIZE (dbIds per transaction, default 50000).
  * <p>
  * With no arguments every field is set; otherwise only the fields named, e.g. {@code speciesName isInferred}.
+ * <p>
+ * Output is logged to the console and to logs/GraphAddedFields-&lt;timestamp&gt;.log.
  */
 public class Main {
 
+	private static final Logger logger = LogManager.getLogger(Main.class);
+
 	public static void main(String[] args) {
+		// Everything, errors included, is logged rather than printed, so the log file holds all the console shows.
+		try {
+			run(args);
+		} catch (Throwable e) {
+			logger.error("Setting added fields failed", e);
+			LogManager.shutdown();
+			System.exit(1);
+		}
+	}
+
+	private static void run(String[] args) {
 		String uri = env("NEO4J_URI", "bolt://localhost:7687");
 		String user = env("NEO4J_USER", "neo4j");
 		String password = env("NEO4J_PASSWORD", "");
 		String database = env("NEO4J_DATABASE", "graph.db");
 		long batchSize = Long.parseLong(env("BATCH_SIZE", "50000"));
+		List<AddedField> fields = fields(args);
 
-		try (Driver driver = GraphDatabase.driver(uri, AuthTokens.basic(user, password))) {
-			new AddedFieldsUpdater(driver, database, batchSize).update(fields(args));
+		logger.info("Setting added fields on " + database + " at " + uri);
+		// The driver's own messages, such as retried transactions, go to the same log through SLF4J.
+		Config config = Config.builder().withLogging(Logging.slf4j()).build();
+		try (Driver driver = GraphDatabase.driver(uri, AuthTokens.basic(user, password), config)) {
+			new AddedFieldsUpdater(driver, database, batchSize).update(fields);
 		}
+		logger.info("Finished setting added fields");
 	}
 
 	private static List<AddedField> fields(String[] names) {

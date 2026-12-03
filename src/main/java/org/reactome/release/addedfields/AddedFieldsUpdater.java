@@ -1,5 +1,7 @@
 package org.reactome.release.addedfields;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.neo4j.driver.Driver;
 import org.neo4j.driver.Record;
 import org.neo4j.driver.Session;
@@ -11,14 +13,13 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.logging.Logger;
 
 /**
  * Sets each {@link AddedField} on every node of a graph database, in batches of dbIds, one transaction per batch.
  */
 public class AddedFieldsUpdater {
 
-	private static final Logger logger = Logger.getLogger(AddedFieldsUpdater.class.getName());
+	private static final Logger logger = LogManager.getLogger(AddedFieldsUpdater.class);
 
 	private final Driver driver;
 	private final String database;
@@ -47,7 +48,7 @@ public class AddedFieldsUpdater {
 			Record range = session.readTransaction(tx ->
 				tx.run("MATCH (n:DatabaseObject) RETURN min(n.dbId) AS first, max(n.dbId) AS last").single());
 			if (range.get("first").isNull()) {
-				logger.warning("No DatabaseObject nodes in " + database + " -- nothing to update");
+				logger.warn("No DatabaseObject nodes in " + database + " -- nothing to update");
 				return propertiesSet;
 			}
 			long first = range.get("first").asLong();
