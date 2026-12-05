@@ -68,9 +68,6 @@ pipeline {
 								java -jar target/release-graph-added-fields-jar-with-dependencies.jar
 						'''
 					}
-					// Restart tomcat so that the services on the release server read the updated graph database.
-					sh "sudo service tomcat stop"
-					sh "sudo service tomcat start"
 				}
 			}
 		}
