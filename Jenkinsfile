@@ -68,6 +68,8 @@ pipeline {
 								java -jar target/release-graph-added-fields-jar-with-dependencies.jar
 						'''
 					}
+					// The website's content service (content-node) keeps answers per release; this step changes the graph within the release, so restart it. Nothing happens where it does not run.
+					sh 'docker ps -q --filter label=com.docker.compose.service=content-node | xargs -r docker restart'
 				}
 			}
 		}
